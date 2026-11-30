@@ -1,5 +1,8 @@
 # Observatory Scheduler
 
+## 5.8.2.244 - 2026-11-30
+* A target with the Moon within 4° of it is slewed to without a plate solve, and the rotator is turned to the target angle by its synced offset. A solve frame next to the Moon has too few stars, so Center and Center And Rotate failed and retried every few minutes without end (Moon with Mars, Jupiter Panel 2 on 2026-11-30). The log says when this applies.
+
 ## 5.8.2.243 - 2026-11-25
 * The cooler has a coldest setpoint, default -18 °C and settable from -40 to +10 °C in the Cooler options, because the sensor window frosts at -22 °C and colder. The cooler controller never chooses a start or colder step past it: the start setpoint is held at the floor, and a colder step from the floor holds with the reason in the log. A camera already colder than the floor, set by the startup cool or by hand, is ramped warmer to the allowed setpoint at 1 °C per minute, never jumped. Dark sets colder than the floor are skipped with a plain reason in the Darks, Darks Ready and calibration status, and the darks restore never ramps colder than it. Every limit is logged.
 
