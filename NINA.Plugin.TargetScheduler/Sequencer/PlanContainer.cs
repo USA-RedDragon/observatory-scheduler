@@ -1,5 +1,6 @@
 ﻿using NINA.Astrometry;
 using NINA.Core.Enum;
+using NINA.Astrometry;
 using NINA.Core.Model;
 using NINA.Core.Utility.WindowService;
 using NINA.Equipment.Equipment.MyTelescope;
@@ -7,6 +8,7 @@ using NINA.Equipment.Interfaces;
 using NINA.Equipment.Interfaces.Mediator;
 using NINA.PlateSolving.Interfaces;
 using NINA.Plugin.Interfaces;
+using NINA.Plugin.TargetScheduler.Astrometry;
 using NINA.Plugin.TargetScheduler.Database;
 using NINA.Plugin.TargetScheduler.Database.Schema;
 using NINA.Plugin.TargetScheduler.Planning;
@@ -268,6 +270,20 @@ namespace NINA.Plugin.TargetScheduler.Sequencer {
             InputCoordinates slewCoordinates = new InputCoordinates(coordinates);
             SequenceItem slewCenter;
 
+            double moon = MoonSeparation(coordinates, planTime);
+            if (isPlateSolve && moon < MoonSolveLimitDegrees) {
+                TSLogger.Info($"slew without a plate solve: the Moon is {moon:0.0}° from {target.Name}, so a solve frame has too few stars; the mount's pointing and the rotator's synced angle frame it");
+                SequenceItem slew = new SlewScopeToRaDec(telescopeMediator, guiderMediator) { Name = nameof(SlewScopeToRaDec), Coordinates = slewCoordinates };
+                SetItemDefaults(slew, null);
+                Add(slew);
+                if (rotatorMediator.GetInfo().Connected) {
+                    SequenceItem rotate = new PlanRotateSky(rotatorMediator, target.FramedRotation(planTime)) { Name = nameof(PlanRotateSky) };
+                    SetItemDefaults(rotate, null);
+                    Add(rotate);
+                }
+                return;
+            }
+
             string with = isPlateSolve ? "with" : "without";
             TSLogger.Debug($"slew ({with} center): {Utils.FormatCoordinates(coordinates)}");
 
@@ -295,6 +311,22 @@ namespace NINA.Plugin.TargetScheduler.Sequencer {
 
             SetItemDefaults(slewCenter, null);
             Add(slewCenter);
+        }
+
+        /// <summary>
+        /// Moon separation from a target below which the plan slews without a plate solve: the field is 3.3° by 2.2°,
+        /// and moonlight within a degree or two of its edge leaves a solve frame without enough stars.
+        /// </summary>
+        public const double MoonSolveLimitDegrees = 4;
+
+        private static double MoonSeparation(Coordinates coordinates, DateTime atTime) {
+            try {
+                ObserverInfo observer = SkyConditions.CurrentObserver;
+                return observer == null ? double.PositiveInfinity : AstrometryUtils.GetMoonSeparationAngle(observer, atTime, coordinates);
+            } catch (Exception ex) {
+                TSLogger.Warning($"could not compute the Moon separation, plate solving as usual: {ex.Message}");
+                return double.PositiveInfinity;
+            }
         }
 
         private void AddBeforeNewTargetInstructions() {
